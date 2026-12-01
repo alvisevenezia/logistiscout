@@ -45,35 +45,75 @@ class _GroupSettingsPageState extends ConsumerState<GroupSettingsPage> {
           onPressed: () => context.pop(),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Exporter les tentes',
-            icon: const Icon(Icons.download_outlined),
-            onPressed: currentGroup == null
-                ? null
-                : () async {
-                    try {
-                      final tentes = await ref.read(tentesProvider.future);
-                      final filePath = await GroupExportService.exportTentsCsv(
-                        group: currentGroup,
-                        tents: tentes,
-                      );
-                      if (!context.mounted) return;
-                      if (filePath == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Export annule')),
-                        );
-                        return;
-                      }
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Export enregistre: $filePath')),
-                      );
-                    } catch (e) {
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Export impossible: $e')),
-                      );
-                    }
-                  },
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            enabled: currentGroup != null,
+            onSelected: (value) async {
+              if (currentGroup == null) return;
+              try {
+                final String? filePath;
+                if (value == 'export_all') {
+                  final bytes = await ref
+                      .read(apiServiceProvider)
+                      .exportAccountData();
+                  filePath = await GroupExportService.exportAccountJson(
+                    group: currentGroup,
+                    bytes: bytes,
+                  );
+                } else if (value == 'export_tentes') {
+                  final tentes = await ref.read(tentesProvider.future);
+                  filePath = await GroupExportService.exportTentsCsv(
+                    group: currentGroup,
+                    tents: tentes,
+                  );
+                } else {
+                  final tentes = await ref.read(tentesProvider.future);
+                  filePath = await GroupExportService.exportControlsCsv(
+                    group: currentGroup,
+                    tents: tentes,
+                  );
+                }
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      filePath == null ? 'Export annule' : 'Fichier sauvegarde: $filePath',
+                    ),
+                  ),
+                );
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Export impossible: $e')),
+                );
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                value: 'export_tentes',
+                child: ListTile(
+                  leading: Icon(Icons.cabin),
+                  title: Text('Exporter les tentes (CSV)'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'export_controles',
+                child: ListTile(
+                  leading: Icon(Icons.checklist),
+                  title: Text('Exporter les controles (CSV)'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'export_all',
+                child: ListTile(
+                  leading: Icon(Icons.download),
+                  title: Text('Exporter toutes les donnees (JSON)'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -469,14 +509,19 @@ class _GroupSettingsPageState extends ConsumerState<GroupSettingsPage> {
       isScrollControlled: true,
       builder: (_) => _StatusEditorSheet(
         initialStatus: initialStatus,
-        onSubmit: (name, color) async {
+        onSubmit: (name, color, needsRepair) async {
           if (initialStatus == null) {
-            await controller.addTentStatus(name: name, color: color);
+            await controller.addTentStatus(
+              name: name,
+              color: color,
+              needsRepair: needsRepair,
+            );
           } else {
             await controller.updateTentStatus(
               initialStatus.id,
               name: name,
               color: color,
+              needsRepair: needsRepair,
             );
           }
         },
@@ -769,7 +814,7 @@ class _TentStatusesTabState extends State<_TentStatusesTab> {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      '${item.isArchived ? 'Archive' : 'Actif'}${item.isDefault ? ' • Defaut' : ''}',
+                                      '${item.isArchived ? 'Archive' : 'Actif'}${item.isDefault ? ' • Defaut' : ''}${item.needsRepair ? ' • À réparer' : ''}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -1001,7 +1046,8 @@ class _StatusEditorSheet extends StatefulWidget {
   const _StatusEditorSheet({required this.onSubmit, this.initialStatus});
 
   final TentStatusRef? initialStatus;
-  final Future<void> Function(String name, int color) onSubmit;
+  final Future<void> Function(String name, int color, bool needsRepair)
+  onSubmit;
 
   @override
   State<_StatusEditorSheet> createState() => _StatusEditorSheetState();
@@ -1011,12 +1057,14 @@ class _StatusEditorSheetState extends State<_StatusEditorSheet> {
   late final TextEditingController _nameCtl;
   late final TextEditingController _hexCtl;
   late Color _color;
+  late bool _needsRepair;
 
   @override
   void initState() {
     super.initState();
     _nameCtl = TextEditingController(text: widget.initialStatus?.name ?? '');
     _color = Color(widget.initialStatus?.color ?? 0xFF388E3C);
+    _needsRepair = widget.initialStatus?.needsRepair ?? false;
     _hexCtl = TextEditingController(text: _hex(_color));
   }
 
@@ -1078,12 +1126,25 @@ class _StatusEditorSheetState extends State<_StatusEditorSheet> {
               ),
             ],
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Tente à réparer'),
+            subtitle: const Text(
+              "Les tentes avec ce statut apparaissent dans « Tentes à réparer » sur l'accueil.",
+            ),
+            value: _needsRepair,
+            onChanged: (v) => setState(() => _needsRepair = v),
+          ),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               onPressed: () async {
-                await widget.onSubmit(_nameCtl.text.trim(), _color.toARGB32());
+                await widget.onSubmit(
+                  _nameCtl.text.trim(),
+                  _color.toARGB32(),
+                  _needsRepair,
+                );
                 if (!context.mounted) return;
                 Navigator.pop(context);
               },

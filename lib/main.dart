@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:logistiscout/core/api_environment.dart';
+import 'package:logistiscout/services/api_service.dart';
 import 'package:logistiscout/core/legal_constants.dart';
 import 'package:logistiscout/ui/pages/account/group_settings_page.dart';
 import 'package:logistiscout/ui/pages/auth/auth_gate.dart';
 import 'package:logistiscout/ui/pages/contact/contact_page.dart';
 import 'package:logistiscout/ui/pages/event/evenement_detail_page.dart';
 import 'package:logistiscout/ui/pages/event/evenement_page.dart';
+import 'package:logistiscout/ui/pages/home/home_tiles_page.dart';
 import 'package:logistiscout/ui/pages/home_page.dart';
 import 'package:logistiscout/ui/pages/auth/login_page.dart';
 import 'package:logistiscout/ui/pages/legal/terms_page.dart';
@@ -39,6 +42,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/account',
       builder: (context, state) => const GroupSettingsPage(),
+    ),
+    GoRoute(
+      path: '/home-tiles',
+      builder: (context, state) => const HomeTilesPage(),
     ),
     // Bottom-nav shell
     ShellRoute(
@@ -85,6 +92,7 @@ final _router = GoRouter(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ApiEnvironmentSettings.restore();
 
   runApp(ProviderScope(child: MyApp()));
 }
@@ -97,6 +105,21 @@ class MyApp extends StatelessWidget {
     return MaterialApp.router(
       title: 'Logistiscout',
       routerConfig: _router,
+      // Bandeau selon le serveur utilisé : DEV (rouge), ou PROD (orange) quand
+      // un build de dev vise la prod. Rien sur un build de production.
+      builder: (context, child) => ValueListenableBuilder<String>(
+        valueListenable: ApiService.baseUrlListenable,
+        builder: (context, baseUrl, _) {
+          final onProd = baseUrl == ApiService.prodBaseUrl;
+          if (onProd && !ApiEnvironmentSettings.canSwitch) return child!;
+          return Banner(
+            message: onProd ? 'PROD' : 'DEV',
+            location: BannerLocation.topEnd,
+            color: onProd ? const Color(0xFFE65100) : const Color(0xFFE2001A),
+            child: child!,
+          );
+        },
+      ),
       theme: ThemeData(
         colorScheme: const ColorScheme.light(
           primary: Color(0xFF003a5d),

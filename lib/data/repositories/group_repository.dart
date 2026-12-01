@@ -2,6 +2,7 @@ import 'package:logistiscout/data/mappers/group_mapper.dart';
 import 'package:logistiscout/data/models/group_dto.dart';
 import 'package:logistiscout/domain/entities/group.dart';
 import 'package:logistiscout/domain/entities/group_unit.dart';
+import 'package:logistiscout/domain/entities/home_tile.dart';
 import 'package:logistiscout/domain/entities/tent_status.dart';
 import 'package:logistiscout/services/api_service.dart';
 
@@ -90,12 +91,14 @@ class GroupRepository {
     required int color,
     int? order,
     bool isDefault = false,
+    bool needsRepair = false,
   }) async {
     final json = await api.createTentStatus({
       'name': name,
       'color': color,
       'order': order,
       'isDefault': isDefault,
+      'needsRepair': needsRepair,
     });
     return TentStatusRef.fromJson(json);
   }
@@ -107,6 +110,7 @@ class GroupRepository {
     int? order,
     bool? isDefault,
     bool? isArchived,
+    bool? needsRepair,
   }) async {
     final payload = <String, dynamic>{};
     if (name != null) payload['name'] = name;
@@ -114,6 +118,7 @@ class GroupRepository {
     if (order != null) payload['order'] = order;
     if (isDefault != null) payload['isDefault'] = isDefault;
     if (isArchived != null) payload['isArchived'] = isArchived;
+    if (needsRepair != null) payload['needsRepair'] = needsRepair;
 
     final json = await api.updateTentStatus(statusId, payload);
     return TentStatusRef.fromJson(json);
@@ -129,6 +134,25 @@ class GroupRepository {
       replacementStatusId: replacementStatusId,
       archiveOnly: archiveOnly,
     );
+  }
+
+  Future<List<HomeTile>> getHomeTiles() async {
+    return _parseHomeTiles(await api.getHomeTiles());
+  }
+
+  Future<List<HomeTile>> saveHomeTiles(List<HomeTile> tiles) async {
+    final list = await api.saveHomeTiles(tiles.map((t) => t.toJson()).toList());
+    return _parseHomeTiles(list);
+  }
+
+  Future<List<HomeTile>> resetHomeTiles() async {
+    return _parseHomeTiles(await api.resetHomeTiles());
+  }
+
+  List<HomeTile> _parseHomeTiles(List<dynamic> list) {
+    return list
+        .map((e) => HomeTile.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<TentStatusRef>> resetDefaultTentStatuses() async {
