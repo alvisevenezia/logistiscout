@@ -91,7 +91,7 @@ class GroupSettingsController extends AsyncNotifier<Group> {
 
     ref.invalidate(evenementsProvider);
     ref.invalidate(tentesProvider);
-    ref.invalidate(accountControllerProvider);
+    ref.invalidateSelf();
     ref.invalidate(accueilControllerProvider);
 
     return true;

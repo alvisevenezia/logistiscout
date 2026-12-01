@@ -53,13 +53,17 @@ class HomeController extends StateNotifier<HomeState> {
     : super(const HomeState());
 
   Future<void> loadData() async {
+    // Le contrôleur peut être détruit (déconnexion, rechargement) pendant le chargement.
+    if (!mounted) return;
     state = state.copyWith(isLoading: true, error: null, isOffline: false);
 
     try {
       final evts = await evenementRepo.getAllEvents();
       final tts = await tenteRepo.getTentList();
+      if (!mounted) return;
       state = state.copyWith(evenements: evts, tentes: tts, isLoading: false);
     } catch (e) {
+      if (!mounted) return;
       final offline = (e is AppException) && e.message.contains('connexion');
       state = state.copyWith(
         isLoading: false,

@@ -7,6 +7,7 @@ import 'package:logistiscout/domain/entities/group_unit.dart';
 import 'package:logistiscout/domain/entities/tent_status.dart';
 import 'package:logistiscout/domain/entities/unit.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MockGroupRepository extends Mock implements GroupRepository {}
 
@@ -15,6 +16,7 @@ class FakeGroup extends Fake implements Group {}
 void main() {
   setUpAll(() {
     registerFallbackValue(FakeGroup());
+    SharedPreferences.setMockInitialValues({});
   });
 
   Group buildGroup({
