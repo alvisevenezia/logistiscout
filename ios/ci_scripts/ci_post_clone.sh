@@ -32,9 +32,19 @@ flutter pub get
 # définit LOGISTISCOUT_API_ENV=dev : l'app vise le serveur de dev et propose
 # le choix Dev/Prod à la connexion. Sans cette variable (testeurs externes,
 # App Store), l'app vise la prod, sans choix.
-if [ "$LOGISTISCOUT_API_ENV" = "dev" ]; then
+# La valeur est normalisée (casse, espaces) : « Dev » ou « dev  » comptent.
+API_ENV=$(printf '%s' "${LOGISTISCOUT_API_ENV:-}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+echo "Xcode Cloud : workflow='${CI_WORKFLOW:-?}' branche='${CI_BRANCH:-?}' LOGISTISCOUT_API_ENV='${LOGISTISCOUT_API_ENV:-<absente>}'"
+if [ "$API_ENV" = "dev" ]; then
   echo "Build interne : serveur de dev par défaut, choix Dev/Prod activé"
   flutter build ios --config-only --release --no-codesign     --dart-define=API_BASE_URL=https://dev.logistiscout.fr
+  # La build Xcode qui suit lit la cible dans Generated.xcconfig : on vérifie
+  # qu'elle y est, sinon l'app partirait en prod sans le dire.
+  if ! grep -q '^DART_DEFINES=' ios/Flutter/Generated.xcconfig; then
+    echo "error: DART_DEFINES absent de ios/Flutter/Generated.xcconfig" >&2
+    exit 1
+  fi
+  grep '^DART_DEFINES=' ios/Flutter/Generated.xcconfig
 else
   echo "Build externe / App Store : serveur de prod uniquement"
 fi
